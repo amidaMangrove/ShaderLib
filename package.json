@@ -1,0 +1,36 @@
+{
+  "name": "shaderlib",
+  "productName": "ShaderLib",
+  "version": "0.1.0",
+  "description": "Unity向けシェーダーのプレビュー＆ダウンロードライブラリ",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "vendor": "node -e \"const fs=require('fs');fs.mkdirSync('src/vendor',{recursive:true});fs.copyFileSync('node_modules/three/build/three.module.js','src/vendor/three.module.js');fs.copyFileSync('node_modules/three/examples/jsm/controls/OrbitControls.js','src/vendor/OrbitControls.js')\""
+  },
+  "author": "sawaguchi",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0",
+    "three": "^0.170.0"
+  },
+  "build": {
+    "appId": "com.sawaguchi.shaderlib",
+    "productName": "ShaderLib",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*"
+    ],
+    "win": {
+      "target": [
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    }
+  }
+}

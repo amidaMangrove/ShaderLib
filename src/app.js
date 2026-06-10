@@ -1,0 +1,493 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { shaders } from "./shaders/index.js";
+import { highlightShader } from "./highlight.js";
+
+// ---------- Three.js セットアップ ----------
+const canvas = document.getElementById("viewport");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#101013");
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(0, 0.6, 3.2);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.minDistance = 1.5;
+controls.maxDistance = 10;
+
+// グリッド床（プレビューの空間把握用）
+const grid = new THREE.GridHelper(10, 20, 0x3a3a44, 0x26262d);
+grid.position.y = -1.1;
+scene.add(grid);
+
+// ---------- 環境オブジェクト（Depth Fade / Distortion / Fullscreen用の背景） ----------
+const envGroup = new THREE.Group();
+{
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 14),
+    new THREE.MeshStandardMaterial({ color: 0x1d2027, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -1.1;
+  envGroup.add(ground);
+
+  const wall = new THREE.Mesh(
+    new THREE.BoxGeometry(7, 3.2, 0.3),
+    new THREE.MeshStandardMaterial({ color: 0x4a4a5c, roughness: 0.9 })
+  );
+  wall.position.set(0, 0.5, -3.5);
+  envGroup.add(wall);
+
+  const pillars = [
+    { size: [0.7, 2.4, 0.7], pos: [-1.9, -1.1 + 1.2, -1.6], color: 0x4a5a78 },
+    { size: [0.6, 1.5, 0.6], pos: [1.7, -1.1 + 0.75, -2.0], color: 0x7a4a58 },
+    { size: [0.9, 0.9, 0.9], pos: [2.3, -1.1 + 0.45, 0.6], color: 0x4f7a58 },
+  ];
+  for (const p of pillars) {
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(...p.size),
+      new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.8 })
+    );
+    box.position.set(...p.pos);
+    envGroup.add(box);
+  }
+
+  const sun = new THREE.DirectionalLight(0xfff2e0, 2.8);
+  sun.position.set(3, 6, 3);
+  envGroup.add(sun);
+  envGroup.add(new THREE.HemisphereLight(0x8090b0, 0x202028, 1.3));
+}
+envGroup.visible = false;
+scene.add(envGroup);
+
+// ---------- ステンシルマスク（マスク領域内だけ描画のデモ用） ----------
+const maskGroup = new THREE.Group();
+{
+  const maskGeo = new THREE.PlaneGeometry(1.35, 1.35);
+  const maskMat = new THREE.MeshBasicMaterial();
+  maskMat.colorWrite = false;
+  maskMat.depthWrite = false;
+  maskMat.stencilWrite = true;
+  maskMat.stencilRef = 1;
+  maskMat.stencilFunc = THREE.AlwaysStencilFunc;
+  maskMat.stencilZPass = THREE.ReplaceStencilOp;
+  const maskMesh = new THREE.Mesh(maskGeo, maskMat);
+  maskMesh.renderOrder = -1; // 必ずオブジェクトより先に描画
+  maskGroup.add(maskMesh);
+
+  // マスク領域がわかるように枠線を表示
+  const border = new THREE.LineSegments(
+    new THREE.EdgesGeometry(maskGeo),
+    new THREE.LineBasicMaterial({ color: 0xd97650 })
+  );
+  maskGroup.add(border);
+  maskGroup.position.set(0, 0, 0.8);
+}
+maskGroup.visible = false;
+scene.add(maskGroup);
+
+// ---------- シーンRT（シーンカラー / シーン深度のプリパス） ----------
+let sceneRT = null;
+
+function ensureSceneRT() {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  if (sceneRT && sceneRT.width === size.x && sceneRT.height === size.y) return;
+  if (sceneRT) {
+    sceneRT.depthTexture.dispose();
+    sceneRT.dispose();
+  }
+  const depthTexture = new THREE.DepthTexture(size.x, size.y);
+  sceneRT = new THREE.WebGLRenderTarget(size.x, size.y, { depthTexture });
+}
+
+// ---------- フルスクリーンエフェクト用クアッド ----------
+const fsScene = new THREE.Scene();
+const fsCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+fsQuad.frustumCulled = false;
+fsScene.add(fsQuad);
+
+// ---------- プレビューメッシュ ----------
+const geometries = {
+  sphere: () => new THREE.SphereGeometry(1, 64, 48),
+  box: () => new THREE.BoxGeometry(1.4, 1.4, 1.4),
+  torusknot: () => new THREE.TorusKnotGeometry(0.7, 0.26, 200, 32),
+  cylinder: () => new THREE.CylinderGeometry(0.7, 0.7, 1.6, 48),
+  quad: () => new THREE.PlaneGeometry(1.8, 1.8),
+};
+
+let mesh = null;
+let outlineMesh = null;
+let material = null;
+let autoRotate = true;
+let currentShader = null;
+let activeFileIndex = 0;
+
+// アウトライン用マテリアル（反転ハル: 法線方向に押し出した裏面を描画）
+const outlineMaterial = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  vertexShader: /* glsl */ `
+    uniform float uOutlineWidth;
+    void main() {
+      vec3 p = position + normal * uOutlineWidth;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uOutlineColor;
+    void main() {
+      gl_FragColor = vec4(pow(uOutlineColor, vec3(1.0 / 2.2)), 1.0);
+    }
+  `,
+  uniforms: {
+    uOutlineWidth: { value: 0.03 },
+    uOutlineColor: { value: new THREE.Vector3(0.05, 0.04, 0.05) },
+  },
+});
+
+function setGeometry(kind) {
+  const geometry = geometries[kind]();
+  if (mesh) {
+    mesh.geometry.dispose();
+    mesh.geometry = geometry;
+  } else {
+    mesh = new THREE.Mesh(geometry, material ?? undefined);
+    outlineMesh = new THREE.Mesh(geometry, outlineMaterial);
+    outlineMesh.visible = false;
+    mesh.add(outlineMesh);
+    scene.add(mesh);
+  }
+  outlineMesh.geometry = geometry;
+}
+
+// ---------- シェーダー切り替え ----------
+function buildUniforms(def) {
+  const uniforms = {};
+  for (const [key, u] of Object.entries(def.preview.uniforms)) {
+    const v = u.value;
+    let value = v;
+    if (Array.isArray(v)) {
+      value = v.length === 2 ? new THREE.Vector2(...v) : new THREE.Vector3(...v);
+    }
+    uniforms[key] = { value };
+  }
+  return uniforms;
+}
+
+function applyMaterialOptions(mat, def) {
+  const opt = def.preview.material || {};
+  if (opt.additive) {
+    mat.blending = THREE.AdditiveBlending;
+    mat.transparent = true;
+    mat.depthWrite = false;
+  }
+  if (opt.transparent) {
+    mat.transparent = true;
+    mat.depthWrite = false;
+  }
+  if (opt.doubleSide) mat.side = THREE.DoubleSide;
+  if (def.preview.stencilMask) {
+    // マスクが書いたステンシル値と一致する領域のみ描画
+    mat.stencilWrite = true;
+    mat.stencilRef = 1;
+    mat.stencilFunc = THREE.EqualStencilFunc;
+  }
+}
+
+function selectShader(def) {
+  currentShader = def;
+  activeFileIndex = 0;
+  const p = def.preview;
+  const isFullscreen = p.mode === "fullscreen";
+
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: p.vertex,
+    fragmentShader: p.fragment,
+    uniforms: buildUniforms(def),
+  });
+  applyMaterialOptions(mat, def);
+
+  if (material) material.dispose();
+  material = mat;
+
+  // メッシュ設定
+  const meshSelect = document.getElementById("mesh-select");
+  meshSelect.value = p.defaultMesh ?? "sphere";
+  setGeometry(meshSelect.value);
+  mesh.material = material;
+  mesh.position.set(0, p.meshY ?? 0, p.stencilMask ? -0.6 : 0);
+  mesh.rotation.set(0, 0, 0);
+  mesh.visible = !isFullscreen;
+
+  // アウトライン（Toonなど）
+  outlineMesh.visible = !!p.outline && !isFullscreen;
+  if (p.outline) {
+    outlineMaterial.uniforms.uOutlineWidth.value = p.outline.width;
+    const c = new THREE.Color(p.outline.color);
+    outlineMaterial.uniforms.uOutlineColor.value.set(c.r, c.g, c.b);
+  }
+
+  fsQuad.material = material;
+
+  // シーン構成
+  envGroup.visible = !!p.environment;
+  maskGroup.visible = !!p.stencilMask;
+
+  // ビューポートコントロール
+  const rotateCheck = document.getElementById("rotate-check");
+  rotateCheck.checked = p.autoRotate ?? true;
+  autoRotate = rotateCheck.checked;
+  rotateCheck.disabled = isFullscreen;
+  meshSelect.disabled = isFullscreen;
+
+  // UI更新
+  document.getElementById("shader-name").textContent = def.name;
+  document.getElementById("shader-category").textContent = def.category;
+  document.getElementById("shader-description").textContent = def.description;
+
+  renderCodeTab(def);
+  renderParams(def);
+  renderList();
+}
+
+// ---------- パラメータパネル ----------
+function renderParams(def) {
+  const container = document.getElementById("params");
+  container.innerHTML = "";
+
+  if (!def.preview.params.length) {
+    container.innerHTML =
+      '<p style="color: var(--text-dim); font-size: 13px;">調整可能なパラメータはありません</p>';
+    return;
+  }
+
+  for (const param of def.preview.params) {
+    const wrap = document.createElement("div");
+    wrap.className = "param";
+
+    const label = document.createElement("label");
+    label.textContent = param.label;
+    wrap.appendChild(label);
+
+    const row = document.createElement("div");
+    row.className = "param-row";
+
+    // outline: true のパラメータはアウトラインマテリアルを操作する
+    const uniforms = param.outline ? outlineMaterial.uniforms : material.uniforms;
+
+    if (param.type === "color") {
+      const input = document.createElement("input");
+      input.type = "color";
+      input.value = param.default;
+      input.addEventListener("input", () => {
+        // sRGB → リニアへ変換してシェーダーに渡す（Unityのリニアワークフローと揃える）
+        const c = new THREE.Color(input.value);
+        uniforms[param.key].value.set(c.r, c.g, c.b);
+      });
+      row.appendChild(input);
+      // 初期値を反映
+      const c = new THREE.Color(param.default);
+      uniforms[param.key].value.set(c.r, c.g, c.b);
+    } else if (param.type === "range") {
+      const input = document.createElement("input");
+      input.type = "range";
+      input.min = param.min;
+      input.max = param.max;
+      input.step = param.step;
+      input.value = param.default;
+
+      const value = document.createElement("span");
+      value.className = "param-value";
+      value.textContent = Number(param.default).toFixed(2);
+
+      input.addEventListener("input", () => {
+        uniforms[param.key].value = Number(input.value);
+        value.textContent = Number(input.value).toFixed(2);
+      });
+      row.appendChild(input);
+      row.appendChild(value);
+      uniforms[param.key].value = param.default;
+    }
+
+    wrap.appendChild(row);
+    container.appendChild(wrap);
+  }
+}
+
+// ---------- コードタブ（複数ファイル対応） ----------
+function renderCodeTab(def) {
+  const filesDiv = document.getElementById("code-files");
+  filesDiv.innerHTML = "";
+  def.unityFiles.forEach((file, i) => {
+    const tab = document.createElement("button");
+    tab.className = "code-file-tab" + (i === activeFileIndex ? " active" : "");
+    tab.textContent = file.fileName;
+    tab.addEventListener("click", () => {
+      activeFileIndex = i;
+      renderCodeTab(def);
+    });
+    filesDiv.appendChild(tab);
+  });
+  document.getElementById("unity-code").innerHTML = highlightShader(
+    def.unityFiles[activeFileIndex].source
+  );
+}
+
+// ---------- サイドバー一覧 ----------
+function renderList() {
+  const list = document.getElementById("shader-list");
+  const query = document.getElementById("search").value.trim().toLowerCase();
+  list.innerHTML = "";
+
+  for (const def of shaders) {
+    if (
+      query &&
+      !def.name.toLowerCase().includes(query) &&
+      !def.category.toLowerCase().includes(query)
+    )
+      continue;
+
+    const item = document.createElement("button");
+    item.className = "shader-item" + (currentShader?.id === def.id ? " active" : "");
+    item.innerHTML = `<span class="item-name">${def.name}</span><span class="item-cat">${def.category}</span>`;
+    item.addEventListener("click", () => selectShader(def));
+    list.appendChild(item);
+  }
+}
+
+// ---------- ダウンロード ----------
+document.getElementById("download-btn").addEventListener("click", async () => {
+  if (!currentShader) return;
+  const files = currentShader.unityFiles;
+  const result =
+    files.length === 1
+      ? await window.shaderlib.saveShader(files[0].fileName, files[0].source)
+      : await window.shaderlib.saveShaderMulti(files);
+  if (result.saved) {
+    showToast(`保存しました: ${result.filePath}`);
+  }
+});
+
+document.getElementById("copy-btn").addEventListener("click", async () => {
+  if (!currentShader) return;
+  await navigator.clipboard.writeText(currentShader.unityFiles[activeFileIndex].source);
+  showToast("クリップボードにコピーしました");
+});
+
+let toastTimer = null;
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+}
+
+// ---------- タブ ----------
+for (const tab of document.querySelectorAll(".tab")) {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById(`tab-${tab.dataset.tab}`).classList.add("active");
+    resize();
+  });
+}
+
+// ---------- ビューポート操作 ----------
+document.getElementById("mesh-select").addEventListener("change", (e) => {
+  setGeometry(e.target.value);
+});
+
+document.getElementById("rotate-check").addEventListener("change", (e) => {
+  autoRotate = e.target.checked;
+});
+
+document.getElementById("search").addEventListener("input", renderList);
+
+// ---------- リサイズ & ループ ----------
+function resize() {
+  const wrap = document.getElementById("viewport-wrap");
+  const { clientWidth: w, clientHeight: h } = wrap;
+  if (w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+window.addEventListener("resize", resize);
+new ResizeObserver(resize).observe(document.getElementById("viewport-wrap"));
+
+const clock = new THREE.Clock();
+
+function updateAutoUniforms() {
+  const u = material?.uniforms;
+  if (!u) return;
+  if (u.uTime) u.uTime.value = clock.elapsedTime;
+  if (u.uResolution) {
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    u.uResolution.value.set(size.x, size.y);
+  }
+  if (u.uCameraNear) u.uCameraNear.value = camera.near;
+  if (u.uCameraFar) u.uCameraFar.value = camera.far;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+  const p = currentShader?.preview;
+  const isFullscreen = p?.mode === "fullscreen";
+
+  if (mesh && autoRotate && !isFullscreen) mesh.rotation.y += dt * 0.5;
+  controls.update();
+  updateAutoUniforms();
+
+  // シーンカラー / シーン深度が必要なシェーダーは、自身を除いた
+  // シーンを先にRTへ描画する（UnityのOpaque/Depth Texture相当）
+  if (p && (p.needsScene || isFullscreen)) {
+    ensureSceneRT();
+    mesh.visible = false;
+    renderer.setRenderTarget(sceneRT);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    mesh.visible = !isFullscreen;
+
+    const u = material.uniforms;
+    if (u.uSceneColor) u.uSceneColor.value = sceneRT.texture;
+    if (u.uSceneDepth) u.uSceneDepth.value = sceneRT.depthTexture;
+  }
+
+  if (isFullscreen) {
+    renderer.render(fsScene, fsCamera);
+  } else {
+    renderer.render(scene, camera);
+  }
+}
+
+// ---------- 初期化 ----------
+selectShader(shaders[0]);
+resize();
+animate();
+
+// ---------- デバッグ: 全シェーダーを順番に表示してキャプチャ ----------
+if (new URLSearchParams(location.search).has("debugcycle")) {
+  let i = 0;
+  const timer = setInterval(() => {
+    if (i >= shaders.length) {
+      clearInterval(timer);
+      // 最後にコードタブ（シンタックスハイライト）も確認
+      selectShader(shaders.find((s) => s.id === "toon") ?? shaders[0]);
+      document.querySelector('[data-tab="code"]').click();
+      console.log("[cycle] codetab");
+      setTimeout(() => console.log("[cycle] done"), 1500);
+      return;
+    }
+    selectShader(shaders[i]);
+    console.log(`[cycle] ${shaders[i].id}`);
+    i++;
+  }, 1500);
+}

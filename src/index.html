@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>ShaderLib</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <!-- 左サイドバー：シェーダー一覧 -->
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <span class="logo-mark"></span>
+        <h1>ShaderLib</h1>
+      </div>
+      <input id="search" type="text" placeholder="シェーダーを検索..." />
+      <nav id="shader-list"></nav>
+      <div class="sidebar-footer">URP / Unity 2022.3+</div>
+    </aside>
+
+    <!-- メインエリア -->
+    <main id="main">
+      <header id="main-header">
+        <div class="title-block">
+          <h2 id="shader-name"></h2>
+          <span id="shader-category" class="badge"></span>
+        </div>
+        <button id="download-btn">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <path d="M8 1v10m0 0L4 7m4 4l4-4M2 13h12" stroke="currentColor"
+                  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Unity用にダウンロード
+        </button>
+      </header>
+
+      <p id="shader-description"></p>
+
+      <div id="tabs">
+        <button class="tab active" data-tab="preview">プレビュー</button>
+        <button class="tab" data-tab="code">Unityコード</button>
+      </div>
+
+      <!-- プレビュータブ -->
+      <section id="tab-preview" class="tab-content active">
+        <div id="viewport-wrap">
+          <canvas id="viewport"></canvas>
+          <div id="viewport-controls">
+            <select id="mesh-select" title="プレビュー形状">
+              <option value="sphere">Sphere</option>
+              <option value="box">Box</option>
+              <option value="torusknot">Torus Knot</option>
+              <option value="cylinder">Cylinder</option>
+              <option value="quad">Quad</option>
+            </select>
+            <label class="check">
+              <input id="rotate-check" type="checkbox" checked /> 回転
+            </label>
+          </div>
+        </div>
+        <div id="params-panel">
+          <h3>パラメータ</h3>
+          <div id="params"></div>
+        </div>
+      </section>
+
+      <!-- コードタブ -->
+      <section id="tab-code" class="tab-content">
+        <div class="code-header">
+          <div id="code-files"></div>
+          <button id="copy-btn">コピー</button>
+        </div>
+        <pre id="unity-code"></pre>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
