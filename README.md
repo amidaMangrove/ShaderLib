@@ -27,10 +27,49 @@
 | Stencil | Masking | マスク領域内のみ描画（2ファイル構成: Mask / Masked）。ポータル・窓・MR用 |
 | Distortion | Screen | Camera Opaque Texture をノイズで歪ませる屈折・熱気表現。※URP Assetの Opaque Texture 必須 |
 | Fullscreen Effect | Post FX | グリッチ・色収差・ノイズ・フェードのポストエフェクト。Full Screen Pass Renderer Feature 用（Unity 2022.2+） |
+| Outline | Utility | 反転ハル方式の輪郭線（単体版）。選択・強調表示用 |
+| MatCap | Stylized | ビュー空間法線でMatCapテクスチャ参照。ライト計算なしの超軽量 |
+| Hologram | Stylized | リム＋走査線＋フリッカー＋スクロール帯のSFホログラム（加算） |
+| Highlight / Selection | Utility | リム＋パルス＋カラーオーバーレイの注目対象強調 |
+| Damage Flash | Character | 被弾フラッシュ。スクリプトから _FlashAmount を駆動 |
+| Lava / Energy Surface | Effect | fbmノイズの流動＋発光＋エッジグロー。溶岩・毒沼・魔法床 |
+| Flow Map | Utility | フローマップでテクスチャを流すデュアルフェーズブレンド |
+| Pixelate | Post FX | 画面のドット化＋減色（ポスタライズ） |
+| Scanline / CRT | Post FX | 走査線・湾曲・ビネット・ノイズ・色収差のCRT風 |
+| Radial Blur / Speed Lines | Post FX | 放射ブラー＋集中線。ダッシュ・ワープ演出 |
 
 プレビュー基盤の機能: 環境シーン（床・壁・柱）、シーンカラー/デプスのRTプリパス（UnityのOpaque/Depth Texture相当）、ステンシルマスク、フルスクリーンパス、加算ブレンド、反転ハルアウトライン、複数ファイルダウンロード（フォルダ選択）、Unityコードのシンタックスハイライト（[highlight.js](src/highlight.js)・依存なし）。
 
 アウトライン付きシェーダーは `preview.outline = { width, color }` を定義し、パラメータに `outline: true` を付けるとアウトラインマテリアルを操作できる。
+
+## Unityでの使い方
+
+### 共通セットアップ
+1. ダウンロードした `.shader` を Unityプロジェクトの `Assets/Shaders/` に置く
+2. Project右クリック → Create → Material を作成し、Inspector上部の Shader を `ShaderLib/〇〇` に変更
+3. シーンにオブジェクト（Sphere/Quad/任意モデル）を置き、マテリアルをドラッグして適用
+
+### サンプルシーンの作り方（動作確認用）
+- 床（Plane）＋確認用オブジェクト（Sphere）＋ Directional Light を置いた最小シーンで十分
+- Depth Fade / Distortion 系は床や壁と**交差・重なる**ように配置すると効果が見える
+- Post FX系は URP Renderer Data → Add Renderer Feature → **Full Screen Pass Renderer Feature** を追加し、Pass Material にマテリアルを設定（シーンへの配置は不要）
+- Damage Flash は `material.SetFloat("_FlashAmount", x)` をコルーチン等で 1→0 に減衰させる
+- Flow Map は RGチャンネルに流れ方向を持つテクスチャを `_FlowMap` に割り当てる（未設定時は静止）
+- Stencil は Mask用QuadとMasked用オブジェクトの2つに別々のマテリアルを適用する
+
+### URP設定が必要なもの
+| シェーダー | 必要設定（URP Asset） |
+|---|---|
+| Depth Fade, Water系 | Depth Texture を ON |
+| Distortion | Opaque Texture を ON |
+| Pixelate / Scanline CRT / Radial Blur / Fullscreen Effect | Renderer Feature「Full Screen Pass」追加（Unity 2022.2+） |
+
+### Quest / VR向け軽量化メモ
+- **軽い（推奨）**: Unlit, MatCap（ライト計算なし）, Toon, Rim Light, Outline, Highlight, Damage Flash — フラグメントが短く帯域も小さい
+- **注意**: Depth Fade / Distortion は Depth/Opaque Texture の解像度コピーが走るためQuestでは負荷大。使うなら範囲を限定
+- **Post FX全般**: フルスクリーンパスは解像度×2（両目）で効く。Radial Blur はサンプル数を8以下に減らす（`SAMPLE_COUNT`）。VR酔い防止のため Radial Blur / 強い歪みは短時間のみ
+- 手続きノイズ（fbm 4オクターブ）はALUコストがある。Quest向けはノイズテクスチャのサンプリングに置き換えると速い
+- 加算ブレンド（Hologram/Particle）の重ね描きはタイルメモリ帯域を食う。大面積の重なりを避ける
 
 ## 開発
 
