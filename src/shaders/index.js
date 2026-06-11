@@ -12,6 +12,13 @@ import dissolve from "./dissolve.js";
 import depthFade from "./depthFade.js";
 import lava from "./lava.js";
 import flowMap from "./flowMap.js";
+import water from "./water.js";
+import glass from "./glass.js";
+import shield from "./shield.js";
+import xray from "./xray.js";
+import triplanar from "./triplanar.js";
+import foliageWind from "./foliageWind.js";
+import snowOverlay from "./snowOverlay.js";
 import stencil from "./stencil.js";
 import distortion from "./distortion.js";
 import fullscreenEffect from "./fullscreenEffect.js";
@@ -35,6 +42,13 @@ export const shaders = [
   depthFade,
   lava,
   flowMap,
+  water,
+  glass,
+  shield,
+  xray,
+  triplanar,
+  foliageWind,
+  snowOverlay,
   stencil,
   distortion,
   fullscreenEffect,

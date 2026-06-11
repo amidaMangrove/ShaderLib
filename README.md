@@ -34,6 +34,13 @@
 | Damage Flash | Character | 被弾フラッシュ。スクリプトから _FlashAmount を駆動 |
 | Lava / Energy Surface | Effect | fbmノイズの流動＋発光＋エッジグロー。溶岩・毒沼・魔法床 |
 | Flow Map | Utility | フローマップでテクスチャを流すデュアルフェーズブレンド |
+| Water | Environment | ノーマルスクロール＋フレネル＋深度カラー＋フォーム＋屈折の水面。※Depth/Opaque Texture 必須 |
+| Glass | Transparent | フレネル＋エッジハイライト＋屈折＋デプスフェード。※Depth/Opaque Texture 必須 |
+| Shield / Barrier | Effect | フレネル＋ヘックスグリッド＋着弾リップル。`_RippleOrigin`/`_RippleStartTime` をスクリプト駆動 |
+| X-Ray / See Through | Utility | 通常描画＋ZTest Greaterのゴーストパスで遮蔽裏を表示 |
+| Triplanar Mapping | Environment | ワールド座標XYZ投影＋法線ブレンド。UV不要 |
+| Foliage / Grass Wind | Environment | 頂点シェーダーの風揺れ（サイン波＋ノイズ、UV.y×頂点カラーマスク、両面） |
+| Snow / Wetness Overlay | Environment | 上向き法線＋ノイズ高さブレンドで雪・濡れを重ねる。Smoothness上書き対応 |
 | Pixelate | Post FX | 画面のドット化＋減色（ポスタライズ） |
 | Scanline / CRT | Post FX | 走査線・湾曲・ビネット・ノイズ・色収差のCRT風 |
 | Radial Blur / Speed Lines | Post FX | 放射ブラー＋集中線。ダッシュ・ワープ演出 |
@@ -60,7 +67,8 @@
 ### URP設定が必要なもの
 | シェーダー | 必要設定（URP Asset） |
 |---|---|
-| Depth Fade, Water系 | Depth Texture を ON |
+| Depth Fade | Depth Texture を ON |
+| Water, Glass | Depth Texture と Opaque Texture を両方 ON |
 | Distortion | Opaque Texture を ON |
 | Pixelate / Scanline CRT / Radial Blur / Fullscreen Effect | Renderer Feature「Full Screen Pass」追加（Unity 2022.2+） |
 

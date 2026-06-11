@@ -90,6 +90,15 @@ const maskGroup = new THREE.Group();
 maskGroup.visible = false;
 scene.add(maskGroup);
 
+// ---------- X-Ray用: 遮蔽パネル（手前の壁） ----------
+const occluderPanel = new THREE.Mesh(
+  new THREE.BoxGeometry(1.3, 2.8, 0.15),
+  new THREE.MeshBasicMaterial({ color: 0x454857 })
+);
+occluderPanel.position.set(-0.55, 0, 1.5);
+occluderPanel.visible = false;
+scene.add(occluderPanel);
+
 // ---------- シーンRT（シーンカラー / シーン深度のプリパス） ----------
 let sceneRT = null;
 
@@ -117,7 +126,7 @@ const geometries = {
   box: () => new THREE.BoxGeometry(1.4, 1.4, 1.4),
   torusknot: () => new THREE.TorusKnotGeometry(0.7, 0.26, 200, 32),
   cylinder: () => new THREE.CylinderGeometry(0.7, 0.7, 1.6, 48),
-  quad: () => new THREE.PlaneGeometry(1.8, 1.8),
+  quad: () => new THREE.PlaneGeometry(1.8, 1.8, 24, 24), // 頂点アニメ用に分割
 };
 
 let mesh = null;
@@ -149,6 +158,17 @@ const outlineMaterial = new THREE.ShaderMaterial({
   },
 });
 
+// X-Ray用: 実体表示（通常深度）の子メッシュ。本体マテリアルはゴースト側
+const solidBaseMaterial = new THREE.MeshStandardMaterial({
+  color: 0x9aa0ad,
+  roughness: 0.6,
+  // ゴースト（ZTest Greater）と同一ジオメトリのためZファイトを避ける
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 1,
+});
+let baseMesh = null;
+
 function setGeometry(kind) {
   const geometry = geometries[kind]();
   if (mesh) {
@@ -159,9 +179,13 @@ function setGeometry(kind) {
     outlineMesh = new THREE.Mesh(geometry, outlineMaterial);
     outlineMesh.visible = false;
     mesh.add(outlineMesh);
+    baseMesh = new THREE.Mesh(geometry, solidBaseMaterial);
+    baseMesh.visible = false;
+    mesh.add(baseMesh);
     scene.add(mesh);
   }
   outlineMesh.geometry = geometry;
+  baseMesh.geometry = geometry;
 }
 
 // ---------- シェーダー切り替え ----------
@@ -190,6 +214,12 @@ function applyMaterialOptions(mat, def) {
     mat.depthWrite = false;
   }
   if (opt.doubleSide) mat.side = THREE.DoubleSide;
+  if (opt.xrayGhost) {
+    // 遮蔽されている部分にだけ描画（ZTest Greater相当）
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.depthFunc = THREE.GreaterDepth;
+  }
   if (def.preview.stencilMask) {
     // マスクが書いたステンシル値と一致する領域のみ描画
     mat.stencilWrite = true;
@@ -220,8 +250,13 @@ function selectShader(def) {
   setGeometry(meshSelect.value);
   mesh.material = material;
   mesh.position.set(0, p.meshY ?? 0, p.stencilMask ? -0.6 : 0);
-  mesh.rotation.set(0, 0, 0);
+  mesh.rotation.set(...(p.meshRotation ?? [0, 0, 0]));
+  mesh.scale.setScalar(p.meshScale ?? 1);
   mesh.visible = !isFullscreen;
+
+  // X-Ray: 実体メッシュと遮蔽パネル
+  baseMesh.visible = !!p.solidBase && !isFullscreen;
+  occluderPanel.visible = !!p.occluder;
 
   // アウトライン（Toonなど）
   outlineMesh.visible = !!p.outline && !isFullscreen;
