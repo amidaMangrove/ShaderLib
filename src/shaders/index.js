@@ -19,7 +19,9 @@ import xray from "./xray.js";
 import triplanar from "./triplanar.js";
 import foliageWind from "./foliageWind.js";
 import snowOverlay from "./snowOverlay.js";
+import interiorMapping from "./interiorMapping.js";
 import stencil from "./stencil.js";
+import portal from "./portal.js";
 import distortion from "./distortion.js";
 import fullscreenEffect from "./fullscreenEffect.js";
 import pixelate from "./pixelate.js";
@@ -49,7 +51,9 @@ export const shaders = [
   triplanar,
   foliageWind,
   snowOverlay,
+  interiorMapping,
   stencil,
+  portal,
   distortion,
   fullscreenEffect,
   pixelate,

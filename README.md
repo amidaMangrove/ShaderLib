@@ -41,6 +41,8 @@
 | Triplanar Mapping | Environment | ワールド座標XYZ投影＋法線ブレンド。UV不要 |
 | Foliage / Grass Wind | Environment | 頂点シェーダーの風揺れ（サイン波＋ノイズ、UV.y×頂点カラーマスク、両面） |
 | Snow / Wetness Overlay | Environment | 上向き法線＋ノイズ高さブレンドで雪・濡れを重ねる。Smoothness上書き対応 |
+| Interior Mapping | Environment | タンジェント空間レイ×ボックス交差で板ポリの奥に部屋を表示。部屋ごとの乱数バリエーション付き |
+| Portal | Masking | 第2カメラのRender Textureで別空間を表示＋エッジグロー＋渦巻き歪み＋ディゾルブエッジ（シェーダー＋C#の2ファイル） |
 | Pixelate | Post FX | 画面のドット化＋減色（ポスタライズ） |
 | Scanline / CRT | Post FX | 走査線・湾曲・ビネット・ノイズ・色収差のCRT風 |
 | Radial Blur / Speed Lines | Post FX | 放射ブラー＋集中線。ダッシュ・ワープ演出 |
@@ -63,6 +65,8 @@
 - Damage Flash は `material.SetFloat("_FlashAmount", x)` をコルーチン等で 1→0 に減衰させる
 - Flow Map は RGチャンネルに流れ方向を持つテクスチャを `_FlowMap` に割り当てる（未設定時は静止）
 - Stencil は Mask用QuadとMasked用オブジェクトの2つに別々のマテリアルを適用する
+- Portal は別空間用レイヤーを作成し、第2カメラ（Culling Mask=別空間のみ）に同梱の `ShaderLibPortalCamera.cs` をアタッチ。メインカメラのCulling Maskから別空間レイヤーを除外する
+- Interior Mapping は平面（Quad/ビルの壁面）に適用。メッシュにTANGENTが必要（UnityのQuad/Planeは標準で持つ）
 
 ### URP設定が必要なもの
 | シェーダー | 必要設定（URP Asset） |

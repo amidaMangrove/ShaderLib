@@ -99,6 +99,63 @@ occluderPanel.position.set(-0.55, 0, 1.5);
 occluderPanel.visible = false;
 scene.add(occluderPanel);
 
+// ---------- ポータル用の別世界シーン ----------
+const portalScene = new THREE.Scene();
+portalScene.background = new THREE.Color("#170a28");
+portalScene.fog = new THREE.Fog(0x170a28, 4, 16);
+const portalWorld = new THREE.Group();
+{
+  // ヴェイパーウェイブ調の異空間: 夕日・浮遊オブジェクト・マゼンタのグリッド
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 32, 24),
+    new THREE.MeshBasicMaterial({ color: 0xff6a3d, fog: false })
+  );
+  sun.position.set(0, 1.2, -9);
+  portalWorld.add(sun);
+
+  const palette = [0xff4dd2, 0x4dffea, 0xffc14d, 0x8a5cf5, 0x4d9fff];
+  const placements = [
+    { pos: [-2.2, 0.6, -3.0], size: 0.5 },
+    { pos: [1.8, -0.2, -2.4], size: 0.4 },
+    { pos: [0.4, 1.4, -4.2], size: 0.6 },
+    { pos: [-1.2, -0.6, -1.8], size: 0.3 },
+    { pos: [2.6, 1.0, -5.0], size: 0.7 },
+    { pos: [-2.8, 1.8, -5.5], size: 0.5 },
+    { pos: [0.9, 0.2, -1.2], size: 0.25 },
+  ];
+  placements.forEach((p, i) => {
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(p.size, p.size, p.size),
+      new THREE.MeshBasicMaterial({ color: palette[i % palette.length] })
+    );
+    box.position.set(...p.pos);
+    box.rotation.set(i * 0.7, i * 1.3, 0);
+    portalWorld.add(box);
+  });
+
+  const torus = new THREE.Mesh(
+    new THREE.TorusGeometry(1.1, 0.12, 16, 64),
+    new THREE.MeshBasicMaterial({ color: 0x4dffea })
+  );
+  torus.position.set(0, 0.4, -3.5);
+  torus.rotation.x = Math.PI / 3;
+  portalWorld.add(torus);
+
+  const portalGrid = new THREE.GridHelper(24, 48, 0xcc44ff, 0x3a1a5e);
+  portalGrid.position.y = -1.4;
+  portalWorld.add(portalGrid);
+}
+portalScene.add(portalWorld);
+
+let portalRT = null;
+
+function ensurePortalRT() {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  if (portalRT && portalRT.width === size.x && portalRT.height === size.y) return;
+  if (portalRT) portalRT.dispose();
+  portalRT = new THREE.WebGLRenderTarget(size.x, size.y);
+}
+
 // ---------- シーンRT（シーンカラー / シーン深度のプリパス） ----------
 let sceneRT = null;
 
@@ -483,6 +540,17 @@ function animate() {
 
   // シーンカラー / シーン深度が必要なシェーダーは、自身を除いた
   // シーンを先にRTへ描画する（UnityのOpaque/Depth Texture相当）
+  // ポータル: 別世界シーンを同じカメラでRTに描画（Unityの第2カメラ＋RenderTexture相当）
+  if (p?.portal) {
+    ensurePortalRT();
+    portalWorld.rotation.y += dt * 0.05;
+    renderer.setRenderTarget(portalRT);
+    renderer.render(portalScene, camera);
+    renderer.setRenderTarget(null);
+    const u = material.uniforms;
+    if (u.uPortalScene) u.uPortalScene.value = portalRT.texture;
+  }
+
   if (p && (p.needsScene || isFullscreen)) {
     ensureSceneRT();
     mesh.visible = false;
