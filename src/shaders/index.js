@@ -19,12 +19,20 @@ import xray from "./xray.js";
 import triplanar from "./triplanar.js";
 import foliageWind from "./foliageWind.js";
 import snowOverlay from "./snowOverlay.js";
+import fur from "./fur.js";
+import parallax from "./parallax.js";
+import fakeSSS from "./fakeSSS.js";
+import anisotropic from "./anisotropic.js";
+import iridescence from "./iridescence.js";
+import stylizedFire from "./stylizedFire.js";
+import edgeOutline from "./edgeOutline.js";
 import interiorMapping from "./interiorMapping.js";
 import stencil from "./stencil.js";
 import portal from "./portal.js";
 import distortion from "./distortion.js";
 import fullscreenEffect from "./fullscreenEffect.js";
 import pixelate from "./pixelate.js";
+// edgeOutline は Post FX 群に配置
 import scanlineCRT from "./scanlineCRT.js";
 import radialBlur from "./radialBlur.js";
 
@@ -51,6 +59,12 @@ export const shaders = [
   triplanar,
   foliageWind,
   snowOverlay,
+  fur,
+  parallax,
+  fakeSSS,
+  anisotropic,
+  iridescence,
+  stylizedFire,
   interiorMapping,
   stencil,
   portal,
@@ -59,4 +73,5 @@ export const shaders = [
   pixelate,
   scanlineCRT,
   radialBlur,
+  edgeOutline,
 ];

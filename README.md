@@ -41,6 +41,13 @@
 | Triplanar Mapping | Environment | ワールド座標XYZ投影＋法線ブレンド。UV不要 |
 | Foliage / Grass Wind | Environment | 頂点シェーダーの風揺れ（サイン波＋ノイズ、UV.y×頂点カラーマスク、両面） |
 | Snow / Wetness Overlay | Environment | 上向き法線＋ノイズ高さブレンドで雪・濡れを重ねる。Smoothness上書き対応 |
+| Fur (Shell) | Stylized | シェル法ファー（法線押し出し×多層＋アルファ抜き）。C#シェル複製スクリプト同梱 |
+| Parallax / POM | Surface | ハイトフィールドをレイマーチする視差遮蔽マッピング。要TANGENT |
+| Fake SSS / Translucency | Surface | 逆光透過の軽量SSS近似。葉・肌・蝋に。Quest向き |
+| Anisotropic Specular | Surface | Kajiya-Kayの異方性ハイライト。髪・ヘアライン金属 |
+| Iridescence | Surface | NdotV×コサインパレットの薄膜干渉近似。シャボン玉・ホロカード |
+| Stylized Fire | Effect | fbm揺らぎ＋3段カラーランプの手続き炎（Quad1枚・加算） |
+| Edge Outline | Post FX | 深度＋輝度のRoberts Crossエッジ検出輪郭線。※Depth Texture 必須 |
 | Interior Mapping | Environment | タンジェント空間レイ×ボックス交差で板ポリの奥に部屋を表示。部屋ごとの乱数バリエーション付き |
 | Portal | Masking | 第2カメラのRender Textureで別空間を表示＋エッジグロー＋渦巻き歪み＋ディゾルブエッジ（シェーダー＋C#の2ファイル） |
 | Pixelate | Post FX | 画面のドット化＋減色（ポスタライズ） |

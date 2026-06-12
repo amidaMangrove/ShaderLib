@@ -245,6 +245,33 @@ function setGeometry(kind) {
   baseMesh.geometry = geometry;
 }
 
+// ---------- ファー用シェル描画（InstancedMesh + shellIndex属性） ----------
+let shellMesh = null;
+
+function disposeShells() {
+  if (!shellMesh) return;
+  scene.remove(shellMesh);
+  shellMesh.geometry.dispose();
+  shellMesh.dispose();
+  shellMesh = null;
+}
+
+function setupShells() {
+  disposeShells();
+  const p = currentShader?.preview;
+  if (!p?.shells || !mesh) return;
+  const count = p.shells;
+  const geo = mesh.geometry.clone();
+  const indices = new Float32Array(count);
+  for (let i = 0; i < count; i++) indices[i] = i / (count - 1);
+  geo.setAttribute("shellIndex", new THREE.InstancedBufferAttribute(indices, 1));
+  shellMesh = new THREE.InstancedMesh(geo, material, count);
+  const identity = new THREE.Matrix4();
+  for (let i = 0; i < count; i++) shellMesh.setMatrixAt(i, identity);
+  scene.add(shellMesh);
+  mesh.visible = false; // シェルが本体（shell 0 = 地肌）を兼ねる
+}
+
 // ---------- シェーダー切り替え ----------
 function buildUniforms(def) {
   const uniforms = {};
@@ -314,6 +341,9 @@ function selectShader(def) {
   // X-Ray: 実体メッシュと遮蔽パネル
   baseMesh.visible = !!p.solidBase && !isFullscreen;
   occluderPanel.visible = !!p.occluder;
+
+  // ファー: シェル構築（不要なら破棄）
+  setupShells();
 
   // アウトライン（Toonなど）
   outlineMesh.visible = !!p.outline && !isFullscreen;
@@ -493,6 +523,7 @@ for (const tab of document.querySelectorAll(".tab")) {
 // ---------- ビューポート操作 ----------
 document.getElementById("mesh-select").addEventListener("change", (e) => {
   setGeometry(e.target.value);
+  setupShells();
 });
 
 document.getElementById("rotate-check").addEventListener("change", (e) => {
@@ -535,6 +566,11 @@ function animate() {
   const isFullscreen = p?.mode === "fullscreen";
 
   if (mesh && autoRotate && !isFullscreen) mesh.rotation.y += dt * 0.5;
+  if (shellMesh) {
+    shellMesh.position.copy(mesh.position);
+    shellMesh.rotation.copy(mesh.rotation);
+    shellMesh.scale.copy(mesh.scale);
+  }
   controls.update();
   updateAutoUniforms();
 
