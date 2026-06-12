@@ -48,6 +48,13 @@
 | Iridescence | Surface | NdotV×コサインパレットの薄膜干渉近似。シャボン玉・ホロカード |
 | Stylized Fire | Effect | fbm揺らぎ＋3段カラーランプの手続き炎（Quad1枚・加算） |
 | Edge Outline | Post FX | 深度＋輝度のRoberts Crossエッジ検出輪郭線。※Depth Texture 必須 |
+| Gerstner Ocean | Environment | ゲルストナー波3波合成の頂点アニメ海面＋解析法線。※高分割平面メッシュ推奨 |
+| Billboard | Utility | 常にカメラを向く頂点シェーダー（球面／Y軸固定切替） |
+| Caustics | Environment | 2層ノイズ差分の網目発光＋色収差。床に加算で重ねる水底光 |
+| Wireframe | Utility | バリセントリック＋fwidthのAA付きワイヤーフレーム。頂点カラー焼き込みC#同梱 |
+| Hatching (NPR) | Stylized | 暗さに応じて斜線を重ねるクロスハッチング（鉛筆画風） |
+| Night Vision | Post FX | 輝度ゲイン増幅＋緑単色化＋ノイズ＋双眼鏡マスク |
+| Underwater | Post FX | 画面揺らぎ＋青被り＋深度フォグの水中表現。※Depth Texture 必須 |
 | Interior Mapping | Environment | タンジェント空間レイ×ボックス交差で板ポリの奥に部屋を表示。部屋ごとの乱数バリエーション付き |
 | Portal | Masking | 第2カメラのRender Textureで別空間を表示＋エッジグロー＋渦巻き歪み＋ディゾルブエッジ（シェーダー＋C#の2ファイル） |
 | Pixelate | Post FX | 画面のドット化＋減色（ポスタライズ） |

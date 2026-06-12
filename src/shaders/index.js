@@ -26,6 +26,13 @@ import anisotropic from "./anisotropic.js";
 import iridescence from "./iridescence.js";
 import stylizedFire from "./stylizedFire.js";
 import edgeOutline from "./edgeOutline.js";
+import gerstnerOcean from "./gerstnerOcean.js";
+import billboard from "./billboard.js";
+import caustics from "./caustics.js";
+import wireframe from "./wireframe.js";
+import hatching from "./hatching.js";
+import nightVision from "./nightVision.js";
+import underwater from "./underwater.js";
 import interiorMapping from "./interiorMapping.js";
 import stencil from "./stencil.js";
 import portal from "./portal.js";
@@ -65,6 +72,11 @@ export const shaders = [
   anisotropic,
   iridescence,
   stylizedFire,
+  gerstnerOcean,
+  billboard,
+  caustics,
+  wireframe,
+  hatching,
   interiorMapping,
   stencil,
   portal,
@@ -74,4 +86,6 @@ export const shaders = [
   scanlineCRT,
   radialBlur,
   edgeOutline,
+  nightVision,
+  underwater,
 ];

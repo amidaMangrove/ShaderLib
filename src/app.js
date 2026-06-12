@@ -183,7 +183,7 @@ const geometries = {
   box: () => new THREE.BoxGeometry(1.4, 1.4, 1.4),
   torusknot: () => new THREE.TorusKnotGeometry(0.7, 0.26, 200, 32),
   cylinder: () => new THREE.CylinderGeometry(0.7, 0.7, 1.6, 48),
-  quad: () => new THREE.PlaneGeometry(1.8, 1.8, 24, 24), // 頂点アニメ用に分割
+  quad: () => new THREE.PlaneGeometry(1.8, 1.8, 48, 48), // 頂点アニメ用に分割
 };
 
 let mesh = null;
@@ -227,7 +227,17 @@ const solidBaseMaterial = new THREE.MeshStandardMaterial({
 let baseMesh = null;
 
 function setGeometry(kind) {
-  const geometry = geometries[kind]();
+  let geometry = geometries[kind]();
+  // ワイヤーフレーム等: 非インデックス化してバリセントリック座標を付与
+  if (currentShader?.preview?.barycentric) {
+    const nonIndexed = geometry.toNonIndexed();
+    geometry.dispose();
+    geometry = nonIndexed;
+    const count = geometry.attributes.position.count;
+    const bary = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) bary[i * 3 + (i % 3)] = 1;
+    geometry.setAttribute("barycentric", new THREE.BufferAttribute(bary, 3));
+  }
   if (mesh) {
     mesh.geometry.dispose();
     mesh.geometry = geometry;
@@ -298,6 +308,7 @@ function applyMaterialOptions(mat, def) {
     mat.depthWrite = false;
   }
   if (opt.doubleSide) mat.side = THREE.DoubleSide;
+  if (opt.derivatives) mat.extensions = { derivatives: true };
   if (opt.xrayGhost) {
     // 遮蔽されている部分にだけ描画（ZTest Greater相当）
     mat.transparent = true;
