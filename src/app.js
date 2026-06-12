@@ -5,7 +5,13 @@ import { highlightShader } from "./highlight.js";
 
 // ---------- Three.js セットアップ ----------
 const canvas = document.getElementById("viewport");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
+// preserveDrawingBuffer: サムネイル生成でcanvasから読み出すため
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  stencil: true,
+  preserveDrawingBuffer: true,
+});
 renderer.setPixelRatio(window.devicePixelRatio);
 
 const scene = new THREE.Scene();
@@ -470,26 +476,153 @@ function renderCodeTab(def) {
   );
 }
 
-// ---------- サイドバー一覧 ----------
-function renderList() {
-  const list = document.getElementById("shader-list");
-  const query = document.getElementById("search").value.trim().toLowerCase();
-  list.innerHTML = "";
+// ---------- お気に入り / フィルタ / サムネイル ----------
+const thumbs = {};
+const favorites = new Set(
+  JSON.parse(localStorage.getItem("shaderlib-favorites") ?? "[]")
+);
+let filterCategory = null; // null=すべて, "__fav"=お気に入り, その他=カテゴリ名
 
-  for (const def of shaders) {
+function toggleFavorite(id) {
+  if (favorites.has(id)) favorites.delete(id);
+  else favorites.add(id);
+  localStorage.setItem("shaderlib-favorites", JSON.stringify([...favorites]));
+  renderList();
+  renderGallery();
+}
+
+function visibleShaders() {
+  const query = document.getElementById("search").value.trim().toLowerCase();
+  return shaders.filter((def) => {
+    if (filterCategory === "__fav" && !favorites.has(def.id)) return false;
+    if (filterCategory && filterCategory !== "__fav" && def.category !== filterCategory)
+      return false;
     if (
       query &&
       !def.name.toLowerCase().includes(query) &&
-      !def.category.toLowerCase().includes(query)
+      !def.category.toLowerCase().includes(query) &&
+      !def.description.toLowerCase().includes(query)
     )
-      continue;
+      return false;
+    return true;
+  });
+}
 
-    const item = document.createElement("button");
+function renderChips() {
+  const chipsEl = document.getElementById("filter-chips");
+  chipsEl.innerHTML = "";
+  const categories = [...new Set(shaders.map((s) => s.category))];
+  const entries = [
+    { key: null, label: "すべて" },
+    { key: "__fav", label: "★ お気に入り" },
+    ...categories.map((c) => ({ key: c, label: c })),
+  ];
+  for (const entry of entries) {
+    const chip = document.createElement("button");
+    chip.className = "chip" + (filterCategory === entry.key ? " active" : "");
+    chip.textContent = entry.label;
+    chip.addEventListener("click", () => {
+      filterCategory = entry.key;
+      renderChips();
+      renderList();
+      renderGallery();
+    });
+    chipsEl.appendChild(chip);
+  }
+}
+
+function favSpan(def) {
+  return `<span class="item-fav${favorites.has(def.id) ? " faved" : ""}" title="お気に入り">★</span>`;
+}
+
+// ---------- サイドバー一覧 ----------
+function renderList() {
+  const list = document.getElementById("shader-list");
+  list.innerHTML = "";
+
+  for (const def of visibleShaders()) {
+    const item = document.createElement("div");
     item.className = "shader-item" + (currentShader?.id === def.id ? " active" : "");
-    item.innerHTML = `<span class="item-name">${def.name}</span><span class="item-cat">${def.category}</span>`;
-    item.addEventListener("click", () => selectShader(def));
+    const thumb = thumbs[def.id]
+      ? `<img class="item-thumb" src="${thumbs[def.id]}" alt="">`
+      : `<div class="item-thumb"></div>`;
+    item.innerHTML = `${thumb}<span class="item-text"><span class="item-name">${def.name}</span><span class="item-cat">${def.category}</span></span>${favSpan(def)}`;
+    item.addEventListener("click", (e) => {
+      if (e.target.classList.contains("item-fav")) {
+        toggleFavorite(def.id);
+        return;
+      }
+      selectShader(def);
+    });
     list.appendChild(item);
   }
+}
+
+// ---------- ギャラリー（サムネイル一覧） ----------
+function renderGallery() {
+  const grid = document.getElementById("gallery-grid");
+  grid.innerHTML = "";
+  for (const def of visibleShaders()) {
+    const card = document.createElement("div");
+    card.className = "gallery-card" + (currentShader?.id === def.id ? " active" : "");
+    const thumb = thumbs[def.id]
+      ? `<img src="${thumbs[def.id]}" alt="">`
+      : `<div class="thumb-placeholder"></div>`;
+    card.innerHTML = `${thumb}<div class="card-row"><span class="card-name">${def.name}</span>${favSpan(def)}</div><span class="card-cat">${def.category}</span>`;
+    card.addEventListener("click", (e) => {
+      if (e.target.classList.contains("item-fav")) {
+        toggleFavorite(def.id);
+        return;
+      }
+      selectShader(def);
+      closeGallery();
+    });
+    grid.appendChild(card);
+  }
+}
+
+function openGallery() {
+  document.getElementById("gallery").classList.remove("hidden");
+  renderGallery();
+}
+
+function closeGallery() {
+  document.getElementById("gallery").classList.add("hidden");
+}
+
+document.getElementById("gallery-btn").addEventListener("click", openGallery);
+document.getElementById("gallery-close").addEventListener("click", closeGallery);
+
+// ---------- サムネイル自動生成 ----------
+// 起動時に全シェーダーを高速巡回し、実際のプレビュー描画から生成する
+async function generateThumbnails() {
+  const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+  for (const def of shaders) {
+    selectShader(def);
+    await nextFrame();
+    await nextFrame();
+    const thumbCanvas = document.createElement("canvas");
+    thumbCanvas.width = 192;
+    thumbCanvas.height = 120;
+    const ctx = thumbCanvas.getContext("2d");
+    // 中央を16:10でクロップ
+    const targetAR = thumbCanvas.width / thumbCanvas.height;
+    let sw = canvas.width;
+    let sh = canvas.height;
+    let sx = 0;
+    let sy = 0;
+    if (sw / sh > targetAR) {
+      sw = sh * targetAR;
+      sx = (canvas.width - sw) / 2;
+    } else {
+      sh = sw / targetAR;
+      sy = (canvas.height - sh) / 2;
+    }
+    ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, thumbCanvas.width, thumbCanvas.height);
+    thumbs[def.id] = thumbCanvas.toDataURL("image/jpeg", 0.8);
+  }
+  selectShader(shaders[0]);
+  renderList();
 }
 
 // ---------- ダウンロード ----------
@@ -541,7 +674,10 @@ document.getElementById("rotate-check").addEventListener("change", (e) => {
   autoRotate = e.target.checked;
 });
 
-document.getElementById("search").addEventListener("input", renderList);
+document.getElementById("search").addEventListener("input", () => {
+  renderList();
+  renderGallery();
+});
 
 // ---------- リサイズ & ループ ----------
 function resize() {
@@ -619,25 +755,37 @@ function animate() {
 }
 
 // ---------- 初期化 ----------
+renderChips();
 selectShader(shaders[0]);
 resize();
 animate();
+const thumbnailsReady = generateThumbnails();
 
 // ---------- デバッグ: 全シェーダーを順番に表示してキャプチャ ----------
 if (new URLSearchParams(location.search).has("debugcycle")) {
-  let i = 0;
-  const timer = setInterval(() => {
-    if (i >= shaders.length) {
-      clearInterval(timer);
-      // 最後にコードタブ（シンタックスハイライト）も確認
-      selectShader(shaders.find((s) => s.id === "toon") ?? shaders[0]);
-      document.querySelector('[data-tab="code"]').click();
-      console.log("[cycle] codetab");
-      setTimeout(() => console.log("[cycle] done"), 1500);
-      return;
-    }
-    selectShader(shaders[i]);
-    console.log(`[cycle] ${shaders[i].id}`);
-    i++;
-  }, 1500);
+  thumbnailsReady.then(() => {
+    let i = 0;
+    const timer = setInterval(() => {
+      if (i >= shaders.length) {
+        clearInterval(timer);
+        // コードタブ（シンタックスハイライト）とギャラリーも確認
+        selectShader(shaders.find((s) => s.id === "toon") ?? shaders[0]);
+        document.querySelector('[data-tab="code"]').click();
+        console.log("[cycle] codetab");
+        setTimeout(() => {
+          document.querySelector('[data-tab="preview"]').click();
+          openGallery();
+          console.log("[cycle] gallery");
+          setTimeout(() => {
+            closeGallery();
+            console.log("[cycle] done");
+          }, 1500);
+        }, 1500);
+        return;
+      }
+      selectShader(shaders[i]);
+      console.log(`[cycle] ${shaders[i].id}`);
+      i++;
+    }, 1500);
+  });
 }

@@ -20,14 +20,25 @@
       <div class="sidebar-header">
         <span class="logo-mark"></span>
         <h1>ShaderLib</h1>
+        <button id="gallery-btn" title="サムネイル一覧">⊞</button>
       </div>
       <input id="search" type="text" placeholder="シェーダーを検索..." />
+      <div id="filter-chips"></div>
       <nav id="shader-list"></nav>
       <div class="sidebar-footer">URP / Unity 2022.3+</div>
     </aside>
 
     <!-- メインエリア -->
     <main id="main">
+      <!-- ギャラリー（サムネイル一覧）オーバーレイ -->
+      <div id="gallery" class="hidden">
+        <div class="gallery-header">
+          <h3>シェーダー一覧</h3>
+          <button id="gallery-close">閉じる</button>
+        </div>
+        <div id="gallery-grid"></div>
+      </div>
+
       <header id="main-header">
         <div class="title-block">
           <h2 id="shader-name"></h2>
