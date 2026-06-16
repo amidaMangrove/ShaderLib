@@ -45,6 +45,11 @@
 | Triplanar Mapping | Environment | ワールド座標XYZ投影＋法線ブレンド。UV不要 |
 | Foliage / Grass Wind | Environment | 頂点シェーダーの風揺れ（サイン波＋ノイズ、UV.y×頂点カラーマスク、両面） |
 | Snow / Wetness Overlay | Environment | 上向き法線＋ノイズ高さブレンドで雪・濡れを重ねる。Smoothness上書き対応 |
+| Decal (Mesh) | Utility | 薄板に貼るメッシュデカール。アルファブレンド＋ノーマル／ラフネス＋Depth Offset。URP Decal Projector運用手順も記載 |
+| Terrain / Object Blend | Environment | 深度フェード＋ワールドY＋ノイズで接地部を地面色へなじませる。※Depth Texture 必須 |
+| Texture Splat (4 Layer) | Environment | スプラットマップ＋Height Blendで4レイヤー合成。レイヤー別Tiling |
+| Texture Array / Atlas | Optimization | Texture2DArrayスライス指定。per-instanceインデックス可。1ドローコール |
+| GPU Instancing Variation | Optimization | UNITY_INSTANCING_BUFFERで個体別の色・発光・乱数。MaterialPropertyBlock制御C#同梱 |
 | Fur (Shell) | Stylized | シェル法ファー（法線押し出し×多層＋アルファ抜き）。C#シェル複製スクリプト同梱 |
 | Parallax / POM | Surface | ハイトフィールドをレイマーチする視差遮蔽マッピング。要TANGENT |
 | Fake SSS / Translucency | Surface | 逆光透過の軽量SSS近似。葉・肌・蝋に。Quest向き |

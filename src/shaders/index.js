@@ -19,6 +19,9 @@ import xray from "./xray.js";
 import triplanar from "./triplanar.js";
 import foliageWind from "./foliageWind.js";
 import snowOverlay from "./snowOverlay.js";
+import terrainBlend from "./terrainBlend.js";
+import textureSplat from "./textureSplat.js";
+import decal from "./decal.js";
 import fur from "./fur.js";
 import parallax from "./parallax.js";
 import fakeSSS from "./fakeSSS.js";
@@ -33,6 +36,8 @@ import wireframe from "./wireframe.js";
 import hatching from "./hatching.js";
 import nightVision from "./nightVision.js";
 import underwater from "./underwater.js";
+import textureArray from "./textureArray.js";
+import gpuInstancing from "./gpuInstancing.js";
 import interiorMapping from "./interiorMapping.js";
 import stencil from "./stencil.js";
 import portal from "./portal.js";
@@ -66,6 +71,9 @@ export const shaders = [
   triplanar,
   foliageWind,
   snowOverlay,
+  terrainBlend,
+  textureSplat,
+  decal,
   fur,
   parallax,
   fakeSSS,
@@ -88,4 +96,6 @@ export const shaders = [
   edgeOutline,
   nightVision,
   underwater,
+  textureArray,
+  gpuInstancing,
 ];

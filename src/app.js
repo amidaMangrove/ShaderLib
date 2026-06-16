@@ -288,6 +288,57 @@ function setupShells() {
   mesh.visible = false; // シェルが本体（shell 0 = 地肌）を兼ねる
 }
 
+// ---------- GPU Instancing用のインスタンスフィールド ----------
+// 同一マテリアルのまま個体差を出すデモ（iColor / iRandom 属性を各インスタンスに付与）
+let instanceFieldMesh = null;
+
+function disposeInstanceField() {
+  if (!instanceFieldMesh) return;
+  scene.remove(instanceFieldMesh);
+  instanceFieldMesh.geometry.dispose();
+  instanceFieldMesh = null;
+}
+
+function setupInstanceField() {
+  disposeInstanceField();
+  const p = currentShader?.preview;
+  if (!p?.instanceField) return;
+
+  const side = 7;
+  const count = side * side;
+  const geo = new THREE.SphereGeometry(0.14, 20, 14);
+
+  // 個体ごとの色（ランダム色相）と乱数値を属性として持たせる
+  const iColor = new Float32Array(count * 3);
+  const iRandom = new Float32Array(count);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const r = Math.random();
+    iRandom[i] = r;
+    tmp.setHSL(r, 0.6, 0.55);
+    iColor[i * 3] = tmp.r;
+    iColor[i * 3 + 1] = tmp.g;
+    iColor[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute("iColor", new THREE.InstancedBufferAttribute(iColor, 3));
+  geo.setAttribute("iRandom", new THREE.InstancedBufferAttribute(iRandom, 1));
+
+  instanceFieldMesh = new THREE.InstancedMesh(geo, material, count);
+  const m = new THREE.Matrix4();
+  const spacing = 0.46;
+  const half = (side - 1) * spacing * 0.5;
+  let n = 0;
+  for (let z = 0; z < side; z++) {
+    for (let x = 0; x < side; x++) {
+      m.makeTranslation(x * spacing - half, 0, z * spacing - half);
+      instanceFieldMesh.setMatrixAt(n++, m);
+    }
+  }
+  instanceFieldMesh.instanceMatrix.needsUpdate = true;
+  scene.add(instanceFieldMesh);
+  mesh.visible = false;
+}
+
 // ---------- シェーダー切り替え ----------
 function buildUniforms(def) {
   const uniforms = {};
@@ -361,6 +412,9 @@ function selectShader(def) {
 
   // ファー: シェル構築（不要なら破棄）
   setupShells();
+
+  // GPU Instancing: インスタンスフィールド構築（不要なら破棄）
+  setupInstanceField();
 
   // アウトライン（Toonなど）
   outlineMesh.visible = !!p.outline && !isFullscreen;
@@ -718,6 +772,7 @@ function animate() {
     shellMesh.rotation.copy(mesh.rotation);
     shellMesh.scale.copy(mesh.scale);
   }
+  if (instanceFieldMesh && autoRotate) instanceFieldMesh.rotation.y += dt * 0.3;
   controls.update();
   updateAutoUniforms();
 
