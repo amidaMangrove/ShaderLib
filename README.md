@@ -50,6 +50,11 @@
 | Texture Splat (4 Layer) | Environment | スプラットマップ＋Height Blendで4レイヤー合成。レイヤー別Tiling |
 | Texture Array / Atlas | Optimization | Texture2DArrayスライス指定。per-instanceインデックス可。1ドローコール |
 | GPU Instancing Variation | Optimization | UNITY_INSTANCING_BUFFERで個体別の色・発光・乱数。MaterialPropertyBlock制御C#同梱 |
+| Vertex Color | Utility | 頂点カラーRGBAの表示／チャンネル別マスク／2色ブレンド／発光マスク |
+| Vertex Wobble | Vertex | サイン波＋ノイズの頂点変位。方向性Wobble、頂点カラーRマスク対応 |
+| Dissolve Variants | Effect | 6種のディゾルブ（方向/放射/高さ/ワールド/燃焼/ピクセル）を1シェーダーで切替 |
+| Dissolve To Particles | Effect | 本体ディゾルブ＋パーティクル放出の複合演出。制御C#同梱（上昇/放散） |
+| Soft Intersection | Effect | シーン深度で交差部を柔らかくフェード＋エッジ発光。霧・煙・オーラ・バリアに。※Depth Texture 必須 |
 | Fur (Shell) | Stylized | シェル法ファー（法線押し出し×多層＋アルファ抜き）。C#シェル複製スクリプト同梱 |
 | Parallax / POM | Surface | ハイトフィールドをレイマーチする視差遮蔽マッピング。要TANGENT |
 | Fake SSS / Translucency | Surface | 逆光透過の軽量SSS近似。葉・肌・蝋に。Quest向き |

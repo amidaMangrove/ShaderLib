@@ -232,6 +232,27 @@ const solidBaseMaterial = new THREE.MeshStandardMaterial({
 });
 let baseMesh = null;
 
+// 頂点カラー（RGBA）を手続き的にベイク: R=上向き, G=ノイズ汚れ, B=正面, A=発光スポット
+function bakeVertexColors(geometry) {
+  const pos = geometry.attributes.position;
+  const n = pos.count;
+  const vcol = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.min(Math.max(y * 0.5 + 0.5, 0), 1);
+    const g = Math.sin(x * 3.1 + 1.0) * Math.sin(y * 2.7 + 2.0) * Math.sin(z * 3.3) * 0.5 + 0.5;
+    const b = Math.min(Math.max(z * 0.5 + 0.5, 0), 1);
+    const a = Math.sin(x * 6.0) * Math.cos(y * 5.0) * Math.sin(z * 5.5) > 0.35 ? 1 : 0;
+    vcol[i * 4] = r;
+    vcol[i * 4 + 1] = g;
+    vcol[i * 4 + 2] = b;
+    vcol[i * 4 + 3] = a;
+  }
+  geometry.setAttribute("vcol", new THREE.BufferAttribute(vcol, 4));
+}
+
 function setGeometry(kind) {
   let geometry = geometries[kind]();
   // ワイヤーフレーム等: 非インデックス化してバリセントリック座標を付与
@@ -244,6 +265,7 @@ function setGeometry(kind) {
     for (let i = 0; i < count; i++) bary[i * 3 + (i % 3)] = 1;
     geometry.setAttribute("barycentric", new THREE.BufferAttribute(bary, 3));
   }
+  if (currentShader?.preview?.vertexColors) bakeVertexColors(geometry);
   if (mesh) {
     mesh.geometry.dispose();
     mesh.geometry = geometry;
@@ -339,6 +361,103 @@ function setupInstanceField() {
   mesh.visible = false;
 }
 
+// ---------- 粒子化（Dissolve To Particles）用のパーティクル ----------
+const particleMaterial = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  uniforms: {
+    uDissolve: { value: 0 },
+    uMode: { value: 1 },
+    uSpread: { value: 1 },
+    uPointSize: { value: 26 },
+    uColor: { value: new THREE.Vector3(1.0, 0.6, 0.2) },
+  },
+  vertexShader: /* glsl */ `
+    attribute float aRelease;
+    attribute vec3 aDir;
+    attribute float aSeed;
+    uniform float uDissolve;
+    uniform float uMode;
+    uniform float uSpread;
+    uniform float uPointSize;
+    varying float vAlpha;
+    void main() {
+      float life = 0.5;
+      float age = uDissolve - aRelease;
+      if (age < 0.0 || age > life) {
+        vAlpha = 0.0;
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        gl_PointSize = 0.0;
+        return;
+      }
+      // mode 0=外側へ放散 / 1=上方向へ上昇（aSeedで散らす）
+      vec3 motion = mix(aDir * 1.3, vec3(0.0, 1.8, 0.0), uMode) + aDir * 0.3;
+      vec3 p = position + motion * age * uSpread;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      vAlpha = 1.0 - age / life;
+      gl_PointSize = uPointSize * (0.4 + vAlpha) * (8.0 / max(-mv.z, 0.1));
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uColor;
+    varying float vAlpha;
+    void main() {
+      float d = 1.0 - length(gl_PointCoord - 0.5) * 2.0;
+      if (d <= 0.0) discard;
+      gl_FragColor = vec4(uColor, vAlpha * d);
+    }
+  `,
+});
+
+let particleMesh = null;
+
+function disposeParticles() {
+  if (!particleMesh) return;
+  scene.remove(particleMesh);
+  particleMesh.geometry.dispose();
+  particleMesh = null;
+}
+
+function setupParticles() {
+  disposeParticles();
+  const p = currentShader?.preview;
+  if (!p?.particles || !mesh) return;
+
+  const src = mesh.geometry.attributes.position;
+  const count = Math.min(2500, src.count);
+  const pos = new Float32Array(count * 3);
+  const release = new Float32Array(count);
+  const dir = new Float32Array(count * 3);
+  const seed = new Float32Array(count);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    const idx = Math.floor(Math.random() * src.count);
+    const x = src.getX(idx);
+    const y = src.getY(idx);
+    const z = src.getZ(idx);
+    pos[i * 3] = x;
+    pos[i * 3 + 1] = y;
+    pos[i * 3 + 2] = z;
+    // 解放しきい値 = 高さ（下から上へ粒子化）
+    release[i] = Math.min(Math.max(y * 0.5 + 0.5, 0), 1);
+    v.set(x, y, z).normalize();
+    dir[i * 3] = v.x;
+    dir[i * 3 + 1] = v.y;
+    dir[i * 3 + 2] = v.z;
+    seed[i] = Math.random();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("aRelease", new THREE.BufferAttribute(release, 1));
+  geo.setAttribute("aDir", new THREE.BufferAttribute(dir, 3));
+  geo.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+  particleMesh = new THREE.Points(geo, particleMaterial);
+  particleMesh.frustumCulled = false;
+  scene.add(particleMesh);
+}
+
 // ---------- シェーダー切り替え ----------
 function buildUniforms(def) {
   const uniforms = {};
@@ -415,6 +534,9 @@ function selectShader(def) {
 
   // GPU Instancing: インスタンスフィールド構築（不要なら破棄）
   setupInstanceField();
+
+  // Dissolve To Particles: パーティクル構築（不要なら破棄）
+  setupParticles();
 
   // アウトライン（Toonなど）
   outlineMesh.visible = !!p.outline && !isFullscreen;
@@ -722,6 +844,7 @@ for (const tab of document.querySelectorAll(".tab")) {
 document.getElementById("mesh-select").addEventListener("change", (e) => {
   setGeometry(e.target.value);
   setupShells();
+  setupParticles();
 });
 
 document.getElementById("rotate-check").addEventListener("change", (e) => {
@@ -773,6 +896,18 @@ function animate() {
     shellMesh.scale.copy(mesh.scale);
   }
   if (instanceFieldMesh && autoRotate) instanceFieldMesh.rotation.y += dt * 0.3;
+
+  // パーティクル: ループするdissolve値を本体マテリアルと共有して同期
+  if (particleMesh && material.uniforms.uDissolve) {
+    const loop = Math.sin(clock.elapsedTime * 0.6) * 0.5 + 0.5;
+    material.uniforms.uDissolve.value = loop;
+    particleMaterial.uniforms.uDissolve.value = loop;
+    const u = material.uniforms;
+    if (u.uMode) particleMaterial.uniforms.uMode.value = u.uMode.value;
+    if (u.uSpread) particleMaterial.uniforms.uSpread.value = u.uSpread.value;
+    if (u.uParticleColor)
+      particleMaterial.uniforms.uColor.value.copy(u.uParticleColor.value);
+  }
   controls.update();
   updateAutoUniforms();
 

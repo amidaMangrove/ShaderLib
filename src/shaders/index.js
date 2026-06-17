@@ -9,6 +9,9 @@ import highlightSelection from "./highlightSelection.js";
 import damageFlash from "./damageFlash.js";
 import particleAdditive from "./particleAdditive.js";
 import dissolve from "./dissolve.js";
+import dissolveVariants from "./dissolveVariants.js";
+import dissolveToParticles from "./dissolveToParticles.js";
+import softIntersection from "./softIntersection.js";
 import depthFade from "./depthFade.js";
 import lava from "./lava.js";
 import flowMap from "./flowMap.js";
@@ -22,6 +25,8 @@ import snowOverlay from "./snowOverlay.js";
 import terrainBlend from "./terrainBlend.js";
 import textureSplat from "./textureSplat.js";
 import decal from "./decal.js";
+import vertexColor from "./vertexColor.js";
+import vertexWobble from "./vertexWobble.js";
 import fur from "./fur.js";
 import parallax from "./parallax.js";
 import fakeSSS from "./fakeSSS.js";
@@ -61,6 +66,9 @@ export const shaders = [
   damageFlash,
   particleAdditive,
   dissolve,
+  dissolveVariants,
+  dissolveToParticles,
+  softIntersection,
   depthFade,
   lava,
   flowMap,
@@ -74,6 +82,8 @@ export const shaders = [
   terrainBlend,
   textureSplat,
   decal,
+  vertexColor,
+  vertexWobble,
   fur,
   parallax,
   fakeSSS,
