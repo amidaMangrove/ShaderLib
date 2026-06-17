@@ -2,7 +2,7 @@
 
 ゲーム開発で使えるシェーダーをプレビュー確認し、Unity（URP）用の `.shader` ファイルとしてダウンロードできる Windows デスクトップアプリ。
 
-![構成](docs/screenshot.png)
+<img width="1902" height="1191" alt="image" src="https://github.com/user-attachments/assets/6544ab52-c4c8-4c03-8487-2ca645825a46" />
 
 ## 機能
 
