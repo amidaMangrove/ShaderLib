@@ -63,11 +63,14 @@ export default {
                 half   _UseVertexMask;
             CBUFFER_END
 
-            float Hash31(float3 p)
+            // 多層サイン波による滑らかな疑似ノイズ変位
+            float SmoothWobble(float3 p, float t, float freq)
             {
-                p = frac(p * 0.3183099 + 0.1);
-                p *= 17.0;
-                return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
+                float w = sin(t + p.x * freq)
+                        + sin(t * 1.3 + p.y * freq * 1.1 + 2.0)
+                        + sin(t * 0.7 + p.z * freq * 0.9 + 4.0)
+                        + sin(t * 1.7 + (p.x + p.z) * freq * 0.5 + 1.0);
+                return w * 0.25; // -1..1 におよそ正規化
             }
 
             Varyings vert(Attributes IN)
@@ -79,12 +82,8 @@ export default {
                 // 揺れマスク（頂点カラーR、未使用なら全体）
                 half mask = lerp(1.0, IN.color.r, _UseVertexMask);
 
-                // サイン波＋ノイズで法線方向に膨張収縮
-                float wave = sin(t + posOS.x * _Frequency)
-                           * cos(t * 0.8 + posOS.y * _Frequency)
-                           * sin(t * 1.2 + posOS.z * _Frequency);
-                float noise = Hash31(floor(posOS * _Frequency) + floor(t)) - 0.5;
-                float disp = (wave + noise * 0.6) * _Amplitude * mask;
+                // 滑らかに時間変化する法線方向の膨張収縮
+                float disp = SmoothWobble(posOS, t, _Frequency) * _Amplitude * mask;
 
                 posOS += IN.normalOS * disp;
                 // 方向性Wobble（全体を揺らす）
@@ -123,10 +122,13 @@ export default {
       varying vec3 vNormalWS;
       varying float vDisp;
 
-      float hash31(vec3 p) {
-        p = fract(p * 0.3183099 + 0.1);
-        p *= 17.0;
-        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      // 多層サイン波による滑らかな疑似ノイズ変位
+      float smoothWobble(vec3 p, float t, float freq) {
+        float w = sin(t + p.x * freq)
+                + sin(t * 1.3 + p.y * freq * 1.1 + 2.0)
+                + sin(t * 0.7 + p.z * freq * 0.9 + 4.0)
+                + sin(t * 1.7 + (p.x + p.z) * freq * 0.5 + 1.0);
+        return w * 0.25;
       }
 
       void main() {
@@ -134,11 +136,7 @@ export default {
         float t = uTime * uSpeed;
         float mask = mix(1.0, vcol.r, uUseMask);
 
-        float wave = sin(t + posOS.x * uFrequency)
-                   * cos(t * 0.8 + posOS.y * uFrequency)
-                   * sin(t * 1.2 + posOS.z * uFrequency);
-        float noise = hash31(floor(posOS * uFrequency) + floor(t)) - 0.5;
-        float disp = (wave + noise * 0.6) * uAmplitude * mask;
+        float disp = smoothWobble(posOS, t, uFrequency) * uAmplitude * mask;
         vDisp = disp;
 
         posOS += normal * disp;
